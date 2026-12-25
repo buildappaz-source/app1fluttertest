@@ -1,0 +1,48 @@
+{
+  "stateMode": "reactive",
+  "stateVars": [
+    {
+      "id": "sv_counter",
+      "name": "counter",
+      "type": "int",
+      "initialValue": "0",
+      "description": "Primary counter value"
+    },
+    {
+      "id": "sv_sync",
+      "name": "syncEnabled",
+      "type": "bool",
+      "initialValue": "true",
+      "description": "Cloud sync flag"
+    }
+  ],
+  "logicFlows": [
+    {
+      "id": "flow_quick_add",
+      "name": "QuickAddFlow",
+      "screenId": "scr_home_screen_my3esqpj",
+      "trigger": "onPressed",
+      "steps": [
+        {
+          "id": "step_1",
+          "type": "updateState",
+          "stateVarName": "counter",
+          "operation": "increment",
+          "value": "1"
+        },
+        {
+          "id": "step_2",
+          "type": "showSnackbar",
+          "message": "Counter incremented"
+        },
+        {
+          "type": "updateState",
+          "stateVarName": "counter",
+          "operation": "increment",
+          "value": "1",
+          "id": "st_my3f739b"
+        }
+      ]
+    }
+  ]
+}

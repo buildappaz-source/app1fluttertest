@@ -1,0 +1,156 @@
+name: Flutter Android & iOS CI/CD
+
+# Note: GitHub Actions minutes are FREE and unlimited for public repositories (both Ubuntu & macOS runners).
+# Supports multiple distinct builds/apps inside the same repository via unique build_tag artifacts.
+
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: "Target Platform"
+        required: true
+        default: "all"
+        type: choice
+        options:
+          - all
+          - android
+          - ios
+      build_mode:
+        description: "Build Mode"
+        required: true
+        default: "release"
+        type: choice
+        options:
+          - release
+          - debug
+          - split-per-abi
+      app_name:
+        description: "App Label / Slug"
+        required: false
+        default: "pulse_mobile"
+        type: string
+      app_version:
+        description: "App Version"
+        required: false
+        default: "1.0.0"
+        type: string
+  push:
+    branches: [main, master]
+
+jobs:
+  build_android:
+    name: Build Android APK
+    if: ${{ github.event_name == 'push' || inputs.platform == 'all' || inputs.platform == 'android' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Flutter 3.29.2
+        uses: subosito/flutter-action@v2.24.0
+        with:
+          flutter-version: "3.29.2"
+          channel: stable
+          cache: true
+
+      - name: Ensure Android project files
+        run: flutter create --platforms=android --org com.studio .
+
+      - name: Install pub dependencies
+        run: flutter pub get
+
+      - name: Analyze Dart code
+        run: flutter analyze --no-fatal-infos
+
+      - name: Prepare unique app build tag
+        id: meta
+        run: |
+          RAW_NAME="${{ github.event.inputs.app_name || 'pulse_mobile' }}"
+          RAW_VER="${{ github.event.inputs.app_version || '1.0.0' }}"
+          MODE="${{ github.event.inputs.build_mode || 'release' }}"
+          SAFE_NAME=$(echo "$RAW_NAME" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9._-]/-/g' | sed 's/^-*//;s/-*$//')
+          SAFE_VER=$(echo "$RAW_VER" | sed 's/[^0-9A-Za-z._-]/-/g')
+          TAG="${SAFE_NAME:-pulse_mobile}-v${SAFE_VER:-1.0.0}-b${{ github.run_number }}-${MODE}"
+          echo "build_tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "build_mode=$MODE" >> "$GITHUB_OUTPUT"
+
+      - name: Build Android APK
+        run: |
+          MODE="${{ steps.meta.outputs.build_mode }}"
+          TAG="${{ steps.meta.outputs.build_tag }}"
+          if [ "$MODE" = "debug" ]; then
+            flutter build apk --debug
+          elif [ "$MODE" = "split-per-abi" ]; then
+            flutter build apk --split-per-abi
+          else
+            flutter build apk --release
+          fi
+          mkdir -p build/app/outputs/named-apk
+          PRIMARY_APK=$(ls build/app/outputs/flutter-apk/*.apk | head -n 1)
+          if [ -n "$PRIMARY_APK" ]; then
+            cp "$PRIMARY_APK" "build/app/outputs/named-apk/${TAG}.apk"
+          fi
+
+      - name: Upload Android APK artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: ${{ steps.meta.outputs.build_tag }}-android
+          path: build/app/outputs/named-apk/*.apk
+          retention-days: 30
+
+  build_ios:
+    name: Build iOS (No-Codesign IPA)
+    if: ${{ github.event_name == 'push' || inputs.platform == 'all' || inputs.platform == 'ios' }}
+    runs-on: macos-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Set up Flutter 3.29.2
+        uses: subosito/flutter-action@v2.24.0
+        with:
+          flutter-version: "3.29.2"
+          channel: stable
+          cache: true
+
+      - name: Ensure iOS project files
+        run: flutter create --platforms=ios --org com.studio .
+
+      - name: Install pub dependencies
+        run: flutter pub get
+
+      - name: Build iOS Release (no-codesign)
+        id: ios_meta
+        run: |
+          RAW_NAME="${{ github.event.inputs.app_name || 'pulse_mobile' }}"
+          RAW_VER="${{ github.event.inputs.app_version || '1.0.0' }}"
+          MODE="${{ github.event.inputs.build_mode || 'release' }}"
+          SAFE_NAME=$(echo "$RAW_NAME" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9._-]/-/g' | sed 's/^-*//;s/-*$//')
+          SAFE_VER=$(echo "$RAW_VER" | sed 's/[^0-9A-Za-z._-]/-/g')
+          TAG="${SAFE_NAME:-pulse_mobile}-v${SAFE_VER:-1.0.0}-b${{ github.run_number }}-${MODE}"
+          echo "build_tag=$TAG" >> "$GITHUB_OUTPUT"
+          if [ "$MODE" = "debug" ]; then
+            flutter build ios --debug --no-codesign
+          else
+            flutter build ios --release --no-codesign
+          fi
+          mkdir -p build/ios/ipa/Payload
+          cp -R build/ios/iphoneos/Runner.app build/ios/ipa/Payload/
+          cd build/ios/ipa && zip -r "${TAG}-unsigned.ipa" Payload
+
+      - name: Upload iOS IPA artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: ${{ steps.ios_meta.outputs.build_tag }}-ios
+          path: build/ios/ipa/*-unsigned.ipa
+          retention-days: 30

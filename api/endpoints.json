@@ -1,0 +1,34 @@
+{
+  "baseUrl": "https://api.example.com/v1",
+  "clientType": "dio",
+  "timeoutMs": 12000,
+  "defaultHeaders": [
+    {
+      "key": "Accept",
+      "value": "application/json",
+      "enabled": true
+    }
+  ],
+  "endpoints": [
+    {
+      "id": "ep_tasks",
+      "name": "fetchTasks",
+      "method": "GET",
+      "path": "/tasks",
+      "description": "Load task list from backend API",
+      "authType": "bearer",
+      "modelName": "TaskItem",
+      "statusCode": 200,
+      "queryParams": [],
+      "headers": [],
+      "requestBody": {},
+      "responseExample": [
+        {
+          "id": 1,
+          "title": "Inspect site",
+          "status": "open"
+        }
+      ]
+    }
+  ]
+}
